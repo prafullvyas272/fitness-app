@@ -1,0 +1,35 @@
+name: Security scan
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan the pushed commit
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: node scripts/security-scan.mjs HEAD
+
+      - name: Scan every branch
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          status=0
+          for ref in $(git for-each-ref --format='%(refname)' refs/remotes/origin); do
+            case "$ref" in */HEAD) continue ;; esac
+            node scripts/security-scan.mjs "$ref" || status=1
+          done
+          exit $status
